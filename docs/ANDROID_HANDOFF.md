@@ -9,6 +9,12 @@ were tried and removed).
 **Goal: feature parity with iOS 1.0, same backend, same copy.** The iOS source is the
 reference implementation; file names below point into `favorium/` in that repo.
 
+**Updated 2026-12-07 for iOS 1.2.** The goal is now parity with **iOS 1.2**: the Hall and its rooms
+(§18), rooms that remember, gesture feedback, and **§19, the exact values to make the two apps look
+alike**. The web agent's Android handoff covers the backend; this document covers how the iOS app
+looks and behaves, so where the two overlap, follow the contract for shapes and this document for
+appearance.
+
 ---
 
 ## 1. Who owns what
@@ -308,6 +314,8 @@ and platinum by night, ivory marble with deep antique gold by day. Tokens are in
 - **Fonts:** title, heading, body, caption. The title uses the system font in expanded
   width; use a wide or extended font for the same feel.
 
+Exact values for all of these, and recipes for the Hall's components, are in **§19**.
+
 Other pieces live in `DecoStyle.swift`: DecoBackdrop with sunburst rays, StarfieldHeader,
 metallic gold capsule buttons, and the shimmer used for loading. The initials avatar colour
 comes from a UUID-byte checksum over a 7-colour palette, identical on web and iOS
@@ -468,11 +476,23 @@ this device last saw them picked out in gold with ✦. Below: their signature, "
 gesture buttons, and, for connections, **Offer "{quest}"** for each of your open quests
 (`propose_quest_favor`, after a confirmation that shows the prompt).
 
+**The room's memory (added in 1.2)**: `room_view().memory` is the last 7 days of arrivals and
+acts in the room you're standing in, oldest first, as finished server lines: *"A short halfling in a
+moss-green cloak came in from the Garden."* / *"Jo sat on the stone bench for a while."* Show it at
+the **top of "What has passed"**, under the heading *"— Earlier, in the Garden —"* (room title, with a
+leading "The" lower-cased). Show the latest **4**; older ones fold behind *"Earlier this week · N"*.
+Each line has a relative time under it ("yesterday", "2 hours ago"). A line whose `user_id` matches
+someone in `present[]` right now gets a small person icon and opens their sheet; every other line is
+plain text. Keep it separate from gestures toward you. It resets when you walk elsewhere and is empty
+outside. The contract doesn't say whether your own arrivals and acts appear; don't filter on the
+client unless that's confirmed.
+
 **The story ("What has passed")**: gestures toward you (`hall_received_actions`, server) woven
 with what happened on this device today. Today's local lines are kept on the device per account:
-arrivals and departures (worked out between two reads of the same room, using `arrived_from`
-for "Jo arrives from the Garden."), your moves, quest actions, things you put on, refusals in
-amber, and "You notice something new about Jo: …" when someone's description gained a line.
+departures ("Jo leaves."), your moves, quest actions, things you put on, refusals in amber, and
+"You notice something new about Jo: …" when someone's description gained a line. **The app no
+longer writes its own "Jo arrives." lines**: the room's memory tells arrivals in better words. Only
+when a server sends no `memory` at all does the app fall back to its own arrival lines.
 - Shows the **latest 5 lines plus every unread gesture**; older ones fold behind
   "Earlier today · N". A **room heading** ("— The Garden —") appears above lines from that room.
 - Unread gestures: "New" mark and warm tint; "N new" in the header; read only by tapping
@@ -480,6 +500,18 @@ amber, and "You notice something new about Jo: …" when someone's description g
 - Your own gestures show the server's **`rendered_sender`** ("Dave raises his hand in
   greeting to Jellybean."); fall back to `rendered` only for an old server.
 - A gesture toward you from someone still in your room gets a ↩: tap it to return a gesture.
+- **The same line twice or more in a row is shown once with a count**, "Dave bows his head to DL. ×3"
+  (never for unread gestures, which each keep their own "New").
+
+**A gesture always answers (added in 1.2).** Before this, a tap only dimmed the button, so people
+tapped again and sent it several times. Now, wherever a gesture is sent (the person's sheet or the
+GESTURE menu):
+- **Haptic**: success, or warning for a refusal (Android: `CONFIRM` / `REJECT` haptic constants).
+- **In the person's sheet**: the result sentence appears right under the "Gesture" heading (not at
+  the foot of the sheet); the tapped button gets a ✓ and a soft gold fill (accent at 15 %); every
+  gesture button rests, dimmed to 50 %, for **3 s** so a second tap can't send again.
+- **A banner above the verb bar** for **3.5 s**: ✓ (or ! for a refusal) and the sentence, on
+  `surfaceHigh`, sliding up from the bottom, with a hairline top border.
 
 **After creating a character**: a "Welcome to the hall" sheet shows the signature gesture and
 the starter item, which is **in the pack, not worn**, with **Put it on**. Never auto-equip it.
@@ -487,4 +519,102 @@ the starter item, which is **in the pack, not worn**, with **Put it on**. Never 
 **Not built and not to build**: any way to connect inside the Hall, gestures to someone who
 isn't in your room, a sends-left counter, or a push when a connection enters (still a product
 question).
+
+## 19. Make it look like iOS: exact values (added 2026-12-07)
+
+Use these numbers as given. iOS points equal Android dp; iOS font sizes in pt are sp. Each colour
+has a light and a dark value and follows the system appearance.
+
+### Colours (`FavoriumTheme` in `ContentView.swift`)
+
+| Token | Light | Dark | Used for |
+|---|---|---|---|
+| `background` | `#F4EEE1` | `#050A1C` | screen, page scrim, status-bar fade |
+| `backgroundTop` | `#D9E4F5` | `#091433` | top of the backdrop gradient |
+| `surface` | `#FFFCF5` | `#0D1A3A` | cards, verb bar, sheets |
+| `surfaceHigh` | `#EDE5D3` | `#16264F` | raised rows, the gesture banner |
+| `accent` | `#8A6212` | `#E8B84A` | gold text, links, headings, icons |
+| `accentMuted` | `#B08A3E` | `#A9822F` | borders, hairlines, the › story marker |
+| `silver` (= `ivoryDim`) | `#4A5878` | `#C9D3E6` | secondary text |
+| `ivory` | `#0B1530` | `#F4EFE3` | primary text |
+| `sapphire` | `#2F62D9` | `#3D7BFF` | backdrop bloom |
+| `sapphireGlow` | `#FFFFFF` | `#C6DDFF` | backdrop rays |
+| `gold` | rgb(0.72, 0.52, 0.10) | rgb(0.85, 0.65, 0.20) | shadows on gold |
+| `amber` | rgb(0.78, 0.47, 0.05) | rgb(0.90, 0.60, 0.10) | "New", "N new", refusals, errors |
+| `onGold` | rgb(0.16, 0.10, 0.05) | same | text on gold buttons |
+| `goldGradient` | `#FFE08A` at 0, `#E0A82E` at 0.55, `#9A6512` at 1, top to bottom | same | primary buttons, the arch |
+
+### Type
+
+- **Room and story prose**: a **serif** (iOS uses New York, `design: .serif`). On Android, ship one
+  serif family, for example **Noto Serif** or **Source Serif 4**, and use it for every line of room
+  copy, descriptions, quest titles and the story. Mixing a sans into the prose breaks the look.
+- **UI chrome** (verb labels, section labels, buttons, captions): the system sans (Roboto).
+- **Screen titles** (`titleFont`, 30 regular, expanded width): use a wide or extended sans.
+
+| Element | Size | Weight / style | Colour |
+|---|---|---|---|
+| Room title, between two ✦ | 26 | serif semibold, centred | `ivory`; ✦ in `accent` |
+| Room prose (intro, exits, scenery, "Also here") | 17 | serif regular, line spacing +3 | `ivory` at 94 % |
+| Gold links inside prose | 17 | serif semibold | `accent` |
+| Ambience line | 15 | serif italic, indented 18 | `ivoryDim` |
+| "N new" set into prose | 12 | sans semibold, preceded by two non-breaking spaces | `amber` |
+| Section label ("WHAT HAS PASSED", "GESTURE") | 13 | sans semibold, upper case | `accent` |
+| Story line | 15 | serif regular | `ivory` at 90 %; refusals `amber` |
+| Story room heading "— The Garden —" | 12 | serif semibold, tracking 1, centred | `accent` |
+| Memory line / its time | 15 / 12 | serif / sans | `ivory` at 85 % / `ivoryDim` |
+| Fold row ("Earlier today · N") | 13 | sans medium, with a chevron | `ivoryDim` |
+| Description, first line / others | 17 / 15 | serif semibold / regular | `ivory` / `ivory` at 90 % |
+| Verb label | 10 | sans semibold, upper case, tracking 0.5 | `ivory` at 85 %; active `accent` |
+
+### Layout and components
+
+- **Backdrop** (`DecoBackdrop`): a vertical gradient `backgroundTop` → `background`; 26 light rays
+  fanning from just above the top centre (origin at −6 % of height), a sapphire bloom (blur 10) under
+  thin `sapphireGlow` strips, both at 55 %, masked to fade out by 62 % of the height; a gold arch
+  (radius 62 % of width, 3 wide, `goldGradient`, glow) with a fine inner ring 14 inside it. It sits
+  fixed behind scrolling content.
+- **The page behind Hall prose** (`hallPage()`): a rounded rectangle (radius 28) of `background` at
+  **88 %**, extended 12 past each side and **blurred 14**, behind the text, with 14 vertical and 4
+  horizontal inner padding. It dims the rays where the words are without drawing a card edge. Use it
+  for the room prose, the story, and the person, ME, LISTEN and welcome sheets.
+- **Page margins**: 22 horizontal on the room page, 20 in sheets; 16 between paragraphs.
+- **Status-bar fade**: a 12-tall gradient from `background` to clear, extended up under the status
+  bar, so scrolling text fades before the clock.
+- **Divider** (`DecoDivider`): 180 wide, centred: two thin gold rules either side of a 7×7 gold
+  square turned 45°. One under the title, one centred above "What has passed".
+- **Verb bar**: fixed above the tab bar, opaque `surface`, hairline top border (`accentMuted` at
+  30 %), 8 side and 6 vertical padding; equal-width verbs, each a 17 icon (fixed 22 tall so labels
+  line up) over its label, 48 tall. Icons: Board `scroll`, Listen `ear`, Gesture `hand.wave`, Me
+  `person`, Sneak `eye.slash` (filled while sneaking), Out `door.left.hand.open`, In
+  `door.left.hand.closed`, Begin `person.crop.circle.badge.plus`. Match them with Material Symbols.
+- **Gold button** (`metallicGoldCapsule`): a capsule filled with `goldGradient`, `onGold` text, a 1-wide
+  rim fading from white 55 % at the top to black 25 % at the bottom, and a soft `gold` shadow (25 %,
+  radius 10, y 4).
+- **Outline button** (gestures, room acts): a capsule with a 1-wide `accent` border at 50–60 %, `accent`
+  text, 16 side padding, at least 44 tall.
+- **Scenery panel**: indented 14 with a 2-wide `accent` rule at 50 % down its left edge; the look in
+  16 serif italic, the detail in 14 serif `ivoryDim`, then the act button. The countdown sits inside the
+  button in 12 monospaced digits.
+- **Unread gesture row**: `amber` at 12 % behind the row, radius 8, with "New" in 11 semibold `amber`.
+- **Sheets**: medium and large detents, with Done top right (Later on the welcome sheet). On Android, a
+  modal bottom sheet that expands to full height.
+
+### Timings
+
+| What | Value |
+|---|---|
+| Ambience line change | every 11 s, 0.5 s cross-fade, random, never the same twice in a row |
+| Heartbeat and room refresh | every `heartbeat_seconds` (45), only while the Hall tab is visible and the app is in front |
+| Gesture rest | 3 s |
+| Gesture banner | 3.5 s, spring in from the bottom |
+| Folds, open object, history | 0.2–0.25 s ease |
+| Story fold | latest 5 lines plus unread gestures |
+| Room memory fold | latest 4 |
+
+### When in doubt
+
+Run the iOS app beside yours in both light and dark mode. The `#Preview("Garden")` in
+`HallView.swift` is a ready-made sample room with memory, exits, scenery and a person, useful for
+side-by-side comparison.
 
