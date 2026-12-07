@@ -71,6 +71,8 @@ final class HallStore {
     var sneak = false
     /// Description lines noticed as new on this visit, by person, for their sheet
     var freshLines: [UUID: Set<String>] = [:]
+    /// The last gesture's outcome, shown briefly above the verb bar so a send is never silent
+    var flash: HallEvent?
 
     private let service = SupabaseService.shared
     private(set) var userId: UUID?
@@ -185,7 +187,9 @@ final class HallStore {
     private func noteComings(from before: [HallPerson], to after: [HallPerson]) {
         let beforeIds = Set(before.map(\.id))
         let afterIds = Set(after.map(\.id))
-        for person in after where !beforeIds.contains(person.id) {
+        // The room's memory tells arrivals now, in the server's words; an older server doesn't send it
+        let memoryTellsArrivals = room?.memory != nil
+        for person in after where !beforeIds.contains(person.id) && !memoryTellsArrivals {
             if let from = person.arrivedFrom, from != room?.roomKey {
                 note("\(person.name) arrives from \(roomName(from)).")
             } else {
@@ -311,6 +315,7 @@ final class HallStore {
         } catch {
             note(SupabaseService.errorMessage(error), refusal: true)
         }
+        flash = events.last
     }
 
     func markSeen() async throws {
@@ -341,6 +346,8 @@ struct HallView: View {
     @State private var openObject: String?
     /// "Earlier today" unfolded
     @State private var storyExpanded = false
+    /// The room's memory unfolded past its latest lines
+    @State private var memoryExpanded = false
 
     private var room: HallRoom? { store.room }
 
@@ -356,7 +363,13 @@ struct HallView: View {
                     ProgressView().tint(FavoriumTheme.accent)
                 }
             }
-            .safeAreaInset(edge: .bottom, spacing: 0) { verbBar }
+            .safeAreaInset(edge: .bottom, spacing: 0) {
+                VStack(spacing: 0) {
+                    if let flash = store.flash { flashBanner(flash) }
+                    verbBar
+                }
+                .animation(.spring(response: 0.35, dampingFraction: 0.85), value: store.flash?.id)
+            }
             .overlay(alignment: .top) { statusBarFade }
             .toolbar(.hidden, for: .navigationBar)
         }
@@ -370,8 +383,21 @@ struct HallView: View {
             if store.wantsPresence { Task { await store.leave() } }
         }
         .task(id: room?.ambience ?? []) { await rotateAmbience() }
+        // A gesture made is felt, and its banner fades after a few seconds
+        .sensoryFeedback(trigger: store.flash?.id) { _, _ in
+            guard let flash = store.flash else { return nil }
+            return flash.isRefusal ? .warning : .success
+        }
+        .task(id: store.flash?.id) {
+            guard store.flash != nil else { return }
+            try? await Task.sleep(for: .seconds(3.5))
+            store.flash = nil
+        }
         // The thing you were looking at isn't in the next room
-        .onChange(of: room?.roomKey) { _, _ in openObject = nil }
+        .onChange(of: room?.roomKey) { _, _ in
+            openObject = nil
+            memoryExpanded = false
+        }
         .onChange(of: room?.inRoom) { _, _ in openObject = nil }
         .sheet(isPresented: $showBoard, onDismiss: {
             Task {
@@ -671,6 +697,8 @@ struct HallView: View {
         var isHeading = false
         /// Gestures toward you: who made it, for a return gesture
         var fromUserId: UUID?
+        /// The same line said again straight after, folded into one with "×N"
+        var repeats = 1
     }
 
     /// How many recent lines show before the rest fold behind "Earlier today"
@@ -705,6 +733,12 @@ struct HallView: View {
                 shown.append(pending)
                 heading = nil
             }
+            // The same thing again straight after reads as "×3", not three lines
+            if let last = shown.last, !last.isHeading, !last.isNew, !line.isNew,
+               last.text == line.text, last.isRefusal == line.isRefusal {
+                shown[shown.count - 1].repeats += 1
+                continue
+            }
             shown.append(line)
         }
         return (shown, content.count - keep.count)
@@ -738,6 +772,9 @@ struct HallView: View {
                         .frame(minHeight: 44)
                 }
             }
+            if let room, room.inRoom, let memory = room.memory, !memory.isEmpty {
+                roomMemory(memory, in: room)
+            }
             if lines.isEmpty {
                 Text("When someone nods to you here, it stays on this list \u{2014} even if you close the app before you see it.")
                     .font(.system(size: 14, design: .serif).italic())
@@ -764,6 +801,77 @@ struct HallView: View {
                 if line.isHeading { storyHeading(line.text) } else { storyRow(line) }
             }
         }
+    }
+
+    /// How many of a room's memories show before the rest fold away
+    private static let memoryRecentCount = 4
+
+    /// What this room remembers from the last week, read by standing in it. Kept apart from
+    /// gestures toward you, which follow you everywhere.
+    private func roomMemory(_ memory: [RoomMemory], in room: HallRoom) -> some View {
+        let hidden = memoryExpanded ? 0 : max(0, memory.count - Self.memoryRecentCount)
+        let shown = memoryExpanded ? memory : Array(memory.suffix(Self.memoryRecentCount))
+        return VStack(alignment: .leading, spacing: 10) {
+            storyHeading("Earlier, in \(Self.inlineTitle(room.title ?? "this room"))")
+            if hidden > 0 || memoryExpanded {
+                Button {
+                    withAnimation(.easeInOut(duration: 0.25)) { memoryExpanded.toggle() }
+                } label: {
+                    HStack(spacing: 6) {
+                        Image(systemName: memoryExpanded ? "chevron.down" : "chevron.up")
+                            .font(.system(size: 11, weight: .semibold))
+                        Text(memoryExpanded ? "Only the latest" : "Earlier this week \u{00B7} \(hidden)")
+                            .font(.system(size: 13, weight: .medium))
+                    }
+                    .foregroundColor(FavoriumTheme.ivoryDim)
+                    .frame(minHeight: 44)
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+            }
+            ForEach(shown) { memoryRow($0) }
+        }
+        .padding(.bottom, 8)
+    }
+
+    /// A line naming a connection who is standing here now opens their sheet; anyone else is text
+    @ViewBuilder
+    private func memoryRow(_ entry: RoomMemory) -> some View {
+        let person = entry.user_id.flatMap { id in store.others.first { $0.id == id } }
+        let row = HStack(alignment: .firstTextBaseline, spacing: 8) {
+            Text("\u{203A}").foregroundColor(FavoriumTheme.accentMuted)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(entry.line)
+                    .font(.system(size: 15, design: .serif))
+                    .foregroundColor(FavoriumTheme.ivory.opacity(0.85))
+                    .fixedSize(horizontal: false, vertical: true)
+                if let date = entry.date {
+                    Text(date.formatted(.relative(presentation: .named)))
+                        .font(.system(size: 12))
+                        .foregroundColor(FavoriumTheme.ivoryDim)
+                }
+            }
+            Spacer(minLength: 0)
+            if person != nil {
+                Image(systemName: "person.crop.circle")
+                    .font(.system(size: 13))
+                    .foregroundColor(FavoriumTheme.accent)
+            }
+        }
+        .accessibilityElement(children: .combine)
+
+        if let person {
+            Button { lookingAt = person } label: { row.contentShape(Rectangle()) }
+                .buttonStyle(.plain)
+                .accessibilityHint("Look at \(person.name)")
+        } else {
+            row
+        }
+    }
+
+    /// "the Garden", from "The Garden", so it reads inside a sentence
+    static func inlineTitle(_ title: String) -> String {
+        title.hasPrefix("The ") ? "the" + title.dropFirst(3) : title
     }
 
     /// "— The Garden —": where the lines below it happened
@@ -808,6 +916,12 @@ struct HallView: View {
                 .foregroundColor(line.isRefusal ? FavoriumTheme.amber : FavoriumTheme.ivory.opacity(0.9))
                 .fixedSize(horizontal: false, vertical: true)
             Spacer(minLength: 0)
+            if line.repeats > 1 {
+                Text("\u{00D7}\(line.repeats)")
+                    .font(.system(size: 13, weight: .semibold).monospacedDigit())
+                    .foregroundColor(FavoriumTheme.ivoryDim)
+                    .accessibilityLabel("\(line.repeats) times")
+            }
             if canReply {
                 Image(systemName: "arrowshape.turn.up.left")
                     .font(.system(size: 12, weight: .semibold))
@@ -838,6 +952,27 @@ struct HallView: View {
                 .frame(minHeight: 44)
         }
         .padding(32)
+    }
+
+    /// "Dave bows his head to DL." above the verb bar for a moment after a gesture
+    private func flashBanner(_ event: HallEvent) -> some View {
+        HStack(spacing: 8) {
+            Image(systemName: event.isRefusal ? "exclamationmark.circle" : "checkmark.circle.fill")
+            Text(event.text)
+                .font(.system(size: 15, design: .serif))
+                .fixedSize(horizontal: false, vertical: true)
+            Spacer(minLength: 0)
+        }
+        .foregroundColor(event.isRefusal ? FavoriumTheme.amber : FavoriumTheme.accent)
+        .padding(.horizontal, 16)
+        .padding(.vertical, 10)
+        .background(FavoriumTheme.surfaceHigh)
+        .overlay(alignment: .top) {
+            Rectangle().fill(FavoriumTheme.accentMuted.opacity(0.3)).frame(height: 1)
+        }
+        .transition(.move(edge: .bottom).combined(with: .opacity))
+        .accessibilityElement(children: .combine)
+        .accessibilityAddTraits(.updatesFrequently)
     }
 
     // MARK: Verbs
@@ -1182,6 +1317,13 @@ struct RoomObjectPanel: View {
          "act_cooldown_seconds":6,
          "present":[{"user_id":"00000000-0000-0000-0000-0000000000a1","name":"Jo","connected":true,"description":["You see Jo, Saint of Favorium."],"signature":"Tips their hat","arrived_from":"hall"}],
          "board_new":4,
+         "memory":[
+           {"at":"2026-12-04T18:02:00Z","kind":"arrival","line":"A tall elf in a wool traveling cloak came in from the Hall.","user_id":null},
+           {"at":"2026-12-04T18:05:00Z","kind":"act","line":"Someone sat on the stone bench for a while.","user_id":null},
+           {"at":"2026-12-06T19:42:10Z","kind":"arrival","line":"A short halfling in a moss-green cloak came in from the Hall.","user_id":null},
+           {"at":"2026-12-06T19:44:03Z","kind":"act","line":"Someone sat on the stone bench for a while.","user_id":null},
+           {"at":"2026-12-07T09:12:00Z","kind":"arrival","line":"Jo came in from the Hall, wearing a moss-green cloak.","user_id":"00000000-0000-0000-0000-0000000000a1"},
+           {"at":"2026-12-07T09:14:00Z","kind":"act","line":"Jo sat on the stone bench for a while.","user_id":"00000000-0000-0000-0000-0000000000a1"}],
          "me":{"present":true,"room_key":"garden","in_room":true,"sneaking":false,"has_character":true}}
         """
         store.room = try? JSONDecoder().decode(HallRoom.self, from: Data(json.utf8))

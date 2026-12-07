@@ -46,7 +46,42 @@ no Android client exists yet. See §7.4.
 another room, **and** the caller is not standing anywhere. §10.3 also records
 `You have not learned that gesture yet.`, which was live but written down nowhere.
 
-**v1.2 in one paragraph — if your copy still says v1.1, these are the deltas.** A quest is
+**Reconciled 2026-11-16 (iOS read-through):** iOS read the contract and reported eight
+inconsistencies, none of which changed their build. Both factual ones were settled against the **live**
+`room_view`, not against either wording: `board_new` is computed unconditionally and is the count of
+your own `posted` quests for the current week, so it **is** returned from every room — §3 and §10.2 said
+otherwise and are corrected; `week_starts_at` and `next_refresh_at` are likewise returned
+unconditionally, so the “Hall only” comment in §10.7 was the wrong half and is corrected instead. The
+board's *content* — `quests`, `history`, `visit` — remains Hall-only, which is what all three sections
+now say. §10.1 no longer claims table DDL is blocked (it came back on 2026-11-16 with `rooms`); §10.7
+now says **six** rules rather than four; §7.10 was moved to sit after §7.9 instead of before §7.7, its
+number unchanged so existing cross-references still resolve; §7.9's repeated “no client change”
+paragraph was removed; §1 and §7.7 stopped describing the favor integration as pending and a gesture as
+something sent from a profile.
+
+**Revised 2026-11-16 (LISTEN moves nobody):** the web's LISTEN panel still let you tap a room to walk
+through, and its "way to hall" was a button — a second, quieter front door beside the exits written in
+the room. Both are gone: room rows are information only (*title* and *voices*), and `way_to_hall` renders
+as a quiet italic hint. `room_listen()` itself is **unchanged** — it still returns `rooms[]` flat, with
+no door metadata — so no client decodes anything differently. iOS and Android had already built it this
+way; the web now matches. See §10.7, *The web room UI*.
+
+**Revised 2026-12-07 (rooms remember):** a room now keeps a **memory of the last 7 days** — arrivals
+and room acts — readable **only while you are standing in that room** (`me.in_room`). This reverses the
+§10.7 rule that acts were private flavour and could never appear in another member's payload; the
+product owner decided the reversal on 2026-12-07, and it stays bounded: room-gated, named only for
+**connections** (`user_id` is null for a stranger), sneaking members leave no trace, and blocks apply
+both ways. LISTEN stays counts-only and gains no memory; nothing here is a push. The read path is the
+new `memory[]` array on `room_view`; the `room_acts`/`room_arrivals` ledgers stay RLS-locked with no
+policies. See §10.7, *What a room remembers*.
+
+**Revised 2026-12-07 (a memory line opens a profile):** the web now makes a memory line's
+**name clickable** when it belongs to a **connection standing in the room right now**. Tapping it opens
+that person's full profile — their `character_description` verbatim, including what they are wearing —
+as a modal. This is **web-only and adds no payload or RPC**: `present[]` already carries
+`description` for present people, and memory `user_id` is already set only for connections, so the
+link exists exactly while both hold. A stranger (`user_id: null`), a connection who has already left,
+or anyone blocked has no description in the payload and so no link. See §10.7, *What a room remembers*. — if your copy still says v1.1, these are the deltas.** A quest is
 completed **only inside a Favor** (§7): `propose_quest_favor` carries it, `quest_result_for_favor`
 reports it. Quest and gesture pushes exist with final copy (§7.4). `my_character()` returns
 `quest_push` (§7.5). Actions carry a sender-facing `label` beside the receiver-facing `text`
@@ -62,7 +97,7 @@ every client reads the same words.
 
 | Question | Answer |
 |---|---|
-| What the helped person sees on a favor carrying a quest | The quest's **title**, and the favor text is **locked** to the quest's prompt so both parties know what the favor must be. (Favor integration lands in the next step — see §7.) |
+| What the helped person sees on a favor carrying a quest | The quest's **title**, and the favor text is **locked** to the quest's prompt so both parties know what the favor must be. (Shipped 2026-11-15 — see §7.) |
 | Giving unlocks to friends | **Not in 1.1.** Unlocks are earned only. Dropping is allowed. |
 | Character + board on favorium.app | **Superseded 2026-11-16 by §10.** The board now lives in the Authored Hall on the web, and the Hall replaces the apps' quest screens in the same release. `character_description()` is still the only reading of another member. |
 | Quest history visible | Yes — `my_quests()` returns the member's own history. Nothing is shown on other people's profiles. |
@@ -189,13 +224,14 @@ The Hall and its rooms (built 2026-11-16 — full model in §10.7, room shapes i
 - `room_view(p_room_key text default null) → jsonb` — **the one call for a room.** `null` means the
   room you are standing in, or the Hall if you are not present. Returns `{key, title, intro,
   ambience, exits, objects, object_looks, object_actions, act_cooldown_seconds, week_starts_at,
-  next_refresh_at, quests, history, visit, present, board_new, me: {present, room_key, in_room,
-  sneaking, has_character}, free_actions, stranger_daily_limit, presence_ttl_seconds,
-  heartbeat_seconds}`. **The board fields are Hall-only** — from another room `quests` and `history`
-  come back `[]`, `visit` `null`, `board_new` `0` ("not asked for", never "nothing to do"), while
-  `week_starts_at` and `next_refresh_at` are always present. Branch on `me.in_room`, not
-  `me.present`. **`hall_room()` is an alias for `room_view('hall')`** — one body, so it returns room
-  fields too and pre-rooms builds keep working; new work calls `room_view`.
+  next_refresh_at, quests, history, visit, present, board_new, memory, me: {present, room_key,
+  in_room, sneaking, has_character}, free_actions, stranger_daily_limit, presence_ttl_seconds,
+  heartbeat_seconds}`. `memory` is filled only while `me.in_room` (see §10.7 *What a room remembers*). **The board's content is Hall-only**: from another room `quests` and `history`
+  come back `[]` and `visit` `null` ("not asked for", never "nothing to do"). Three things travel from
+  **every** room — `week_starts_at`, `next_refresh_at` and `board_new` — because the doorway needs them:
+  `board_new` is the count of your own `posted` quests for the current week, never a Hall-only figure.
+  Branch on `me.in_room`, not `me.present`. **`hall_room()` is an alias for `room_view('hall')`** —
+  one body, so it returns room fields too and pre-rooms builds keep working; new work calls `room_view`.
 - `room_move(p_room_key text) → jsonb` — walks through a live exit and returns the destination's
   **full `room_view` payload**, so no follow-up read is needed. Refuses with **`Step inside first.`**
   when presence has lapsed and **`You can't get there from here.`** when the room is not an exit of
@@ -439,43 +475,14 @@ stays the third-person sentence the receiver sees (`bows {pos} head`, rendered a
   one call.
 - Editable in the admin console's **Catalog** tab, in the action's *Wording* form.
 
-### 7.10 The sender's own line — built 2026-11-16
-
-`rendered` addresses the **recipient** (`Dave raises his hand in greeting to you.`). Shown to the
-sender it reads as if someone greeted *them*, and the contract forbids deriving one wording from the
-other, so there was no sender-side sentence at all. iOS worked around it by replacing the last whole
-word `you` in `rendered` with the recipient's name — a string swap that would break on authored text
-using "you" anywhere else.
-
-**The server now composes both lines.** `hall_send_action` returns one extra field:
-
-```jsonc
-{ "rendered":        "Dave raises his hand in greeting to you.",          // receiver, unchanged
-  "rendered_sender": "Dave raises his hand in greeting to Jellybean.",   // new
-  "connected": true, "stranger": false, "room_key": "hall" }
-```
-
-- Both are built from the **same** sentence body (`display_name` + the catalog's `text` with `{pos}`
-  resolved). Only the ending differs: `… to you` for the recipient, `… to {recipient display_name}`
-  for the sender. Neither is derived from the other, so `{pos}` handling and the verb can never drift.
-- **A gesture that addresses nobody** (`directed = false`, e.g. `clasps {pos} hands together`) returns
-  the **same string** in both fields, because there is no recipient to name.
-- A recipient with no display name is named `them`, so the sentence never breaks.
-- **`actions_sent.rendered` still stores the receiver's line**, and the `action` push body (§7.4) is
-  unchanged. Only the call's return grew — an additive field, so existing decoders keep working.
-- **Show `rendered_sender` in the sender's own story and drop the string swap.** The web Hall already
-  does; it reads `rendered_sender` and falls back to `rendered` if an old build answers.
-- The sender's own name still leads the sentence, as the product owner chose: third person, never a
-  MUD-style *You raise your hand…*.
-
 ### 7.7 What is still not built
 
 1. **An action attached to a thank-you gem** (`transfer_coin(…, p_action_unlock_id)`) —
-   **decided against, 2026-11-15.** The product owner will not attach gestures to gems:
-   a gesture stays something you send from someone's profile. `transfer_coin` keeps its
-   `p_action_unlock_id` parameter for compatibility but no gem will ever carry one, so
-   **do not build a gesture-on-a-gem path, and do not read an action out of a transfer.**
-   This one is closed, not pending — remove it from any "waiting on product" list.
+   **decided against, 2026-11-15.** The product owner will not attach gestures to gems: a gesture
+   stays something you send in the Hall, to someone standing in the same room (§10.3).
+   `transfer_coin` keeps its `p_action_unlock_id` parameter for compatibility but no gem will ever
+   carry one, so **do not build a gesture-on-a-gem path, and do not read an action out of a
+   transfer.** This one is closed, not pending — remove it from any "waiting on product" list.
 2. **Web reading surface** — a member's description wherever the web shows a person. When
    that is built, follow the iOS layout rule (filed in `WEB_NOTE_2026-11-15_PROFILE.md`): the
    description's first line already carries the name and title, so do not repeat them beside
@@ -540,8 +547,35 @@ member's local hour — that one is time-critical, so it deliberately does not r
 `visitor_arrived`, `quest_complete` and `action` are likewise untouched: they respond to
 something that just happened and are never batched into a digest.
 
-No client change was needed. The iOS toggle's wording ("New quests on Mondays", no time) stays
-correct: the delivery hour comes from data, not from anything the app promises.
+
+### 7.10 The sender's own line — built 2026-11-16
+
+`rendered` addresses the **recipient** (`Dave raises his hand in greeting to you.`). Shown to the
+sender it reads as if someone greeted *them*, and the contract forbids deriving one wording from the
+other, so there was no sender-side sentence at all. iOS worked around it by replacing the last whole
+word `you` in `rendered` with the recipient's name — a string swap that would break on authored text
+using "you" anywhere else.
+
+**The server now composes both lines.** `hall_send_action` returns one extra field:
+
+```jsonc
+{ "rendered":        "Dave raises his hand in greeting to you.",          // receiver, unchanged
+  "rendered_sender": "Dave raises his hand in greeting to Jellybean.",   // new
+  "connected": true, "stranger": false, "room_key": "hall" }
+```
+
+- Both are built from the **same** sentence body (`display_name` + the catalog's `text` with `{pos}`
+  resolved). Only the ending differs: `… to you` for the recipient, `… to {recipient display_name}`
+  for the sender. Neither is derived from the other, so `{pos}` handling and the verb can never drift.
+- **A gesture that addresses nobody** (`directed = false`, e.g. `clasps {pos} hands together`) returns
+  the **same string** in both fields, because there is no recipient to name.
+- A recipient with no display name is named `them`, so the sentence never breaks.
+- **`actions_sent.rendered` still stores the receiver's line**, and the `action` push body (§7.4) is
+  unchanged. Only the call's return grew — an additive field, so existing decoders keep working.
+- **Show `rendered_sender` in the sender's own story and drop the string swap.** The web Hall already
+  does; it reads `rendered_sender` and falls back to `rendered` if an old build answers.
+- The sender's own name still leads the sentence, as the product owner chose: third person, never a
+  MUD-style *You raise your hand…*.
 
 
 ## 8. Seed content shipped
@@ -612,8 +646,9 @@ outage — you can always read your board.
 
 ### 10.1 Where presence lives
 
-Table DDL is blocked on the hosted project, so presence rides on `profiles` rather than a
-dedicated table:
+Presence rides on `profiles` rather than a dedicated table. Table DDL was **unavailable** on the
+hosted project when the Hall was built, which is why these three columns went onto an existing table
+rather than a new one:
 
 | Column | Meaning |
 |---|---|
@@ -622,8 +657,9 @@ dedicated table:
 | `hall_sneaking` | hidden from other people's presence lists |
 
 Known limitation: these columns are readable by anyone who can read `profiles`. The app never
-exposes them, but a dedicated RLS-protected table is the right home as soon as table DDL is
-available; only `room_view()` would need to change.
+exposes them, but a dedicated RLS-protected table is still the right home. DDL came back on 2026-11-16
+and `rooms` used it (§10.7), so this is now a **pending migration** rather than a blocked one — presence
+has not been moved, and only `room_view()` would need to change when it is.
 
 ### 10.2 RPCs
 
@@ -636,12 +672,14 @@ available; only `room_view()` would need to change.
   the compatibility name rather than the way in.
   Payload: `{key, title, intro: text[], ambience: text[], exits, objects: text[], object_looks,
   object_actions, act_cooldown_seconds, week_starts_at, next_refresh_at, quests, history, visit,
-  present, board_new, me: {present, room_key, in_room, sneaking, has_character}, free_actions,
+  present, board_new, memory, me: {present, room_key, in_room, sneaking, has_character}, free_actions,
   stranger_daily_limit, presence_ttl_seconds, heartbeat_seconds}`.
   `quests` and `visit` match `my_board()` exactly; `history` is `my_quests()` (a bare array).
-  **`week_starts_at` and `next_refresh_at` are always returned, but `quests`, `history`, `visit` and
-  `board_new` are filled only in the Hall** — elsewhere they are `[]`, `[]`, `null` and `0`, which is
-  "not asked for", never "nothing to do". Each `present` entry is `{user_id, name, avatar_url,
+  **`week_starts_at`, `next_refresh_at` and `board_new` are always returned; `quests`, `history` and
+  `visit` are filled only in the Hall** — elsewhere they are `[]`, `[]` and `null`, which is "not asked
+  for", never "nothing to do". `board_new` is the count of your own `posted` quests for the current
+  week and is deliberately readable from anywhere, because it is what the doorway hints at.
+  Each `present` entry is `{user_id, name, avatar_url,
   entered_at, arrived_from, is_me, connected, sneaking, signature, description}` where `description` is
   `character_description(user_id)` verbatim, and `sneaking` is only ever true on your own entry.
 - `hall_enter(p_sneak boolean default false)` — refuses without an active character
@@ -775,12 +813,22 @@ Hall if you are not present.
       "line": "You sit. The stone is colder than the air…" }
   ],
   "act_cooldown_seconds": 6,       // how long the server makes you wait before repeating
+  "week_starts_at": "2026-11-16T00:00:00Z",   // always present, in every room
+  "next_refresh_at": "2026-11-23T00:00:00Z",  // always present, in every room
   "present": [ /* person shape, plus arrived_from */ ],
-  "board_new": 4,
+  "board_new": 4,                  // always present: your own posted quests this week
+  "memory": [                      // last 7 days, oldest first; [] unless me.in_room
+    { "at": "2026-12-06T19:42:10Z", "kind": "arrival",
+      "line": "A short halfling in a moss-green cloak came in from the Garden.",
+      "user_id": null },           // set only when the line names a connection
+    { "at": "2026-12-06T19:44:03Z", "kind": "act",
+      "line": "Jo sat on the stone bench for a while.",
+      "user_id": "…" }
+  ],
   "me": { "present": true, "room_key": "garden", "in_room": true,
           "sneaking": false, "has_character": true },
   "heartbeat_seconds": 45, "presence_ttl_seconds": 150
-  // plus board fields ONLY when in the Hall: week_starts_at, next_refresh_at, quests, history, visit
+  // quests / history / visit are filled ONLY in the Hall
 }
 ```
 
@@ -788,8 +836,10 @@ Hall if you are not present.
   that room. This closes the doorway loophole: nobody can read who is inside without their visit being
   recorded. A sneaking member is absent from everyone else's list, present in their own.
 - **The board is not readable from outside.** Someone who is not in the Hall gets `quests: []`,
-  `history: []`, `visit: null` — but still gets `board_new` so the doorway can say *make your
-  character, and the board is just inside*. Members without a character cannot step in at all.
+  `history: []`, `visit: null` — but still gets `board_new`, the count of their own `posted` quests for
+  the week, so the doorway can hint that there is something pinned inside. That count is the **only**
+  board fact that travels, and it is why `week_starts_at`, `next_refresh_at` and `board_new` are all
+  returned from every room. Members without a character cannot step in at all.
 - `hall_room()` is an alias for `room_view('hall')` — one function, one body — so existing builds keep
   working. Called from another room it returns the Hall's copy with `me.in_room: false` and no board.
   The brief's §2 payload block shows this same shape; where the two ever disagree, this section wins.
@@ -848,7 +898,7 @@ becomes a tell.
 
 #### The web room UI (built 2026-11-16)
 
-The web now renders the room model instead of staying in the Hall. Four rules are visible in the
+The web now renders the room model instead of staying in the Hall. Six rules are visible in the
 layout, and any client should read them the same way:
 
 - **An "Obvious exits" line** under the room's prose, drawn from `room_view().exits` and shown only
@@ -882,9 +932,12 @@ layout, and any client should read them the same way:
   in, says the board is through the door, and offers the exit back. The doorway repeats the rule in
   words: notices only, never who is inside.
 - **LISTEN runs as its own panel**, refreshed every 30 s while the tab is visible and again on every
-  room change. Rows show `title` and `voices` only. A row is a door **only when that room appears in
-  the current `exits`**; unreachable rooms are listed as counts with no door, so the web never offers
-  a walk the server will refuse. `way_to_hall` becomes the quiet button at the foot of the panel.
+  room change. Rows show `title` and `voices` only — **they are information, never doors.** Nothing in
+  the panel moves you, and there is no chevron, no tap target and no `No door` marker, because a
+  listening panel that also walked you would be a second, quieter front door. `way_to_hall` is likewise
+  a **quiet italic hint** at the foot of the panel (*"The way back to the Hall: the door back into the
+  Hall."*), not a button. Exits written in the room itself are the only way to go anywhere, which
+  keeps one route into every room and keeps `room_move`'s refusal unreachable from this surface.
 
 `present` is only rendered while `me.in_room`, because outside the room the list is empty by design
 and an empty human list would read as "nobody is around" rather than "you are not there".
@@ -910,11 +963,61 @@ room's `object_actions` exactly.
 - Hard errors, same wording as the rest of the Hall: **`Step inside first.`** when presence has
   lapsed, **`Nothing here does that.`** when the object or key is not in this room's authored acts.
   `Not found` covers a room that is no longer active.
-- **Acts are private flavour and are recorded, not published.** `public.room_acts` logs
-  `(user_id, room_key, object_name, action_key, rendered, created_at)` with RLS on and **no
-  policies**, so the pause is enforced from the ledger and nothing about who warmed their hands is
-  readable by anyone else. Acts never touch quests, coins, favors or presence, and must never appear
-  in another member's room payload.
+- **Acts are recorded, and now remembered — but only inside the room.** `public.room_acts` logs
+  `(user_id, room_key, object_name, action_key, rendered, sneaking, created_at)` with RLS on and **no
+  policies**, so the pause is still enforced from the ledger and the table itself is never readable.
+  Since 2026-12-07 an act also surfaces in that room's **memory** (§ below), to a reader standing in
+  the room, and only named for a connection. Acts never touch quests, coins, favors or presence, and
+  never appear in the payload of a room the reader is not standing in.
+
+#### What a room remembers (built 2026-12-07)
+
+A room keeps a **memory of the last 7 days** — its arrivals and the acts done in it — and returns it
+as `room_view().memory`. The product owner's reason: an empty room should not look the same whether it
+was busy an hour ago or untouched for a week.
+
+```jsonc
+"memory": [
+  { "at": "2026-12-06T19:42:10Z", "kind": "arrival",
+    "line": "A short halfling in a moss-green cloak came in from the Garden.",
+    "user_id": null },
+  { "at": "2026-12-06T19:44:03Z", "kind": "act",
+    "line": "Jo sat on the stone bench for a while.",
+    "user_id": "…" }
+]
+```
+
+- **Read only while `me.in_room`.** Standing anywhere else (or not at all) returns `memory: []`.
+  Memory is what you see by walking into a room; it is never a watch-from-elsewhere surface, and
+  LISTEN stays counts-only.
+- **Oldest first, at most ~50 entries over 7 days.** `line` is **finished copy composed on the server**
+  (like `rendered`), so clients never assemble a description or decide who gets named.
+- **Strangers stay anonymous; connections are named.** For a non-connection the line is a light
+  description — one or two features (build or height, race, one worn item) — e.g. *"A short halfling
+  in a moss-green cloak came in from the Garden."* For a connection it names them, e.g. *"Jo came in
+  from the Garden, wearing a moss-green cloak."* Acts: *"Someone sat on the stone bench for a while."*
+  vs *"Jo sat on the stone bench for a while."* The third-person wording lives in each
+  `object_actions` entry as **`line_others`**, with `{who}` filled by the server.
+- **`user_id` is present only when the line names a connection** — a client may link to them, and it
+  never reveals a stranger.
+- **Arrivals are one per stay**, not per heartbeat, and a re-entry is only an arrival after a real gap
+  (deduped into ten-minute buckets). **Acts collapse repeats** by the same person within ten minutes, so
+  a cooldown never becomes a wall of the same line.
+- **Sneaking leaves no trace.** A sneaking member's arrival and act are recorded with `sneaking = true`
+  (so the act cooldown still works) but are excluded from everyone else's memory. **Blocked members,
+  either direction, never appear.** Deleted accounts never appear.
+- Backing ledgers: new `public.room_arrivals (user_id, room_key, arrived_from, sneaking, created_at)`
+  and `room_acts.sneaking`, both RLS-on with no policies. Only `room_view` reads them, through the
+  `SECURITY DEFINER` composer `room_memory(p_room_key)`.
+- **A named connection who is standing here now opens a profile (web, 2026-12-07).** Where a memory
+  line names a **connection** (`user_id` set) **and** that connection is in `present[]`, the web renders
+  the name as a link that opens the person's full profile — `character_description(user_id)` verbatim,
+  i.e. *what they look like and are wearing* — in a modal. This is a **read of data already in the
+  payload**, not a new call: `present[]` carries `description` only for people in the room, so the link
+  can only exist while they are here. A **stranger** (`user_id: null`), a connection who has **left**
+  (no longer in `present[]`), or a **blocked** pair has nothing to open and shows plain text. The modal
+  closes itself if the person leaves. No server change; iOS and Android may mirror it whenever they
+  render memory.
 
 #### Open, and not decided here
 
@@ -923,4 +1026,5 @@ room's `object_actions` exactly.
 - **Room prose varying by time of day or season.** Content, not schema — `rooms.intro`/`rooms.ambience`
   can hold it whenever it is authored.
 - `my_quests()` **stays callable outside the Hall** for ME/self views (§3.2 of the request confirmed).
-  Only the board — this week, the visitor, history — is Hall-only.
+  Only the board's *content* — this week, the visitor, history — is Hall-only; the `board_new` count
+  and the week's boundaries still travel, because the doorway shows the one and labels the other.

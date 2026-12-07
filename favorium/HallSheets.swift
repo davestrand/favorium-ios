@@ -346,6 +346,10 @@ struct HallPersonSheet: View {
     @State private var sending: String?
     /// The outcome of the last gesture or offer: the rendered line, or the refusal verbatim
     @State private var outcome: HallEvent?
+    /// The gesture just made, marked with a ✓ while the buttons rest
+    @State private var sent: String?
+    /// A short rest after each gesture, so a second tap doesn't send it again
+    @State private var resting = false
     @State private var offering: Quest?
     @State private var isOffering = false
 
@@ -382,7 +386,12 @@ struct HallPersonSheet: View {
                         if !menu.isEmpty {
                             DecoDivider()
                             sheetHeading("Gesture")
-                            FlowButtons(gestures: menu, sending: sending) { send($0) }
+                            // Right where you tapped, not at the foot of the sheet
+                            if let outcome, outcome.id == lastGestureOutcome {
+                                outcomeLabel(outcome)
+                                    .transition(.opacity.combined(with: .move(edge: .top)))
+                            }
+                            FlowButtons(gestures: menu, sending: sending, sent: sent, resting: resting) { send($0) }
                         }
 
                         if !offerable.isEmpty {
@@ -414,7 +423,7 @@ struct HallPersonSheet: View {
                             }
                         }
 
-                        if let outcome {
+                        if let outcome, outcome.id != lastGestureOutcome {
                             Label(outcome.text, systemImage: outcome.isRefusal ? "exclamationmark.circle" : "checkmark.circle")
                                 .font(.system(size: 15, design: .serif))
                                 .foregroundColor(outcome.isRefusal ? FavoriumTheme.amber : FavoriumTheme.accent)
@@ -461,13 +470,35 @@ struct HallPersonSheet: View {
         }
     }
 
+    /// Which outcome came from a gesture (shown by the buttons) rather than a quest offer
+    @State private var lastGestureOutcome: UUID?
+
+    private func outcomeLabel(_ outcome: HallEvent) -> some View {
+        Label(outcome.text, systemImage: outcome.isRefusal ? "exclamationmark.circle" : "checkmark.circle.fill")
+            .font(.system(size: 15, design: .serif))
+            .foregroundColor(outcome.isRefusal ? FavoriumTheme.amber : FavoriumTheme.accent)
+            .fixedSize(horizontal: false, vertical: true)
+    }
+
     private func send(_ gesture: HallGesture) {
+        guard sending == nil, !resting else { return }
         sending = gesture.key
-        outcome = nil
+        sent = nil
+        resting = true
         Task {
-            defer { sending = nil }
             await store.send(gesture, to: person)
-            outcome = store.events.last
+            let result = store.events.last
+            withAnimation(.easeOut(duration: 0.25)) {
+                sending = nil
+                outcome = result
+                lastGestureOutcome = result?.id
+                sent = result?.isRefusal == true ? nil : gesture.key
+            }
+            try? await Task.sleep(for: .seconds(3))
+            withAnimation(.easeOut(duration: 0.25)) {
+                resting = false
+                sent = nil
+            }
         }
     }
 }
@@ -505,6 +536,10 @@ private struct HallDescription: View {
 private struct FlowButtons: View {
     let gestures: [HallGesture]
     let sending: String?
+    /// The one just made, shown with a ✓
+    var sent: String? = nil
+    /// Every button rests briefly after a gesture
+    var resting = false
     let action: (HallGesture) -> Void
 
     var body: some View {
@@ -517,7 +552,11 @@ private struct FlowButtons: View {
                         Text(gesture.label)
                             .font(.system(size: 15, weight: .semibold, design: .serif))
                         Spacer(minLength: 0)
-                        if !gesture.isFree {
+                        if sent == gesture.key {
+                            Image(systemName: "checkmark")
+                                .font(.system(size: 13, weight: .bold))
+                                .accessibilityLabel("Sent")
+                        } else if !gesture.isFree {
                             Image(systemName: "sparkle")
                                 .font(.system(size: 11))
                                 .accessibilityLabel("Earned")
@@ -526,11 +565,13 @@ private struct FlowButtons: View {
                     .foregroundColor(FavoriumTheme.accent)
                     .padding(.horizontal, 16)
                     .frame(minHeight: 44)
+                    .background(Capsule().fill(FavoriumTheme.accent.opacity(sent == gesture.key ? 0.15 : 0)))
                     .overlay(Capsule().stroke(FavoriumTheme.accent.opacity(0.5), lineWidth: 1))
                     .contentShape(Capsule())
+                    .opacity(resting && sent != gesture.key ? 0.5 : 1)
                 }
                 .buttonStyle(.plain)
-                .disabled(sending != nil)
+                .disabled(sending != nil || resting)
             }
         }
     }

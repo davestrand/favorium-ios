@@ -65,6 +65,18 @@ struct RoomExit: Decodable, Identifiable, Sendable {
     var id: String { key }
 }
 
+/// One thing a room remembers from the last 7 days (QUESTS_CONTRACT §10.7, *What a room
+/// remembers*). `line` is finished copy; `userId` is set only when it names a connection.
+struct RoomMemory: Decodable, Identifiable, Sendable {
+    let at: String
+    let kind: String            // "arrival" | "act"
+    let line: String
+    var user_id: UUID? = nil
+
+    var id: String { "\(at)|\(line)" }
+    var date: Date? { SupabaseService.PairingCode.parseTimestamp(at) }
+}
+
 /// What you see when you examine a piece of scenery
 struct RoomObjectLook: Decodable, Sendable {
     let name: String
@@ -108,6 +120,8 @@ struct HallRoom: Decodable, Sendable {
     var act_cooldown_seconds: Int? = nil
     /// New notices on the Hall's board, so a doorway or a side room can hint at it
     var board_new: Int? = nil
+    /// The last 7 days of arrivals and acts, oldest first; empty unless you stand in this room
+    var memory: [RoomMemory]? = nil
 
     var roomKey: String { key ?? "hall" }
     var isHall: Bool { roomKey == "hall" }
