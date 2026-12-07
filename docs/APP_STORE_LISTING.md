@@ -1,7 +1,15 @@
 # App Store listing — Favorium
 
-v1 drafted 2026-10-23; updated for **v1.1 (the Hall)** on 2026-11-16 and **v1.1.1** on
-2026-11-23. Character counts checked against App Store Connect limits.
+v1 drafted 2026-10-23; updated for **v1.1 (the Hall)** on 2026-11-16, **v1.1.1** on
+2026-11-23 and **v1.2 (rooms remember)** on 2026-12-07. Character counts checked against App Store Connect limits.
+
+## What's New in Version 1.2 (510/4000)
+The rooms remember.
+
+Walk into the Hall, the Garden, the Library or the Snack Bar and you'll see what happened there this past week: who came through, who sat on the bench, who warmed their hands at the stove. People in your circle are named; everyone else is described as you'd see them across the room.
+
+• Gestures now answer back. A gentle tap, a check on the button, and the line appears right away, so you know your bow was seen.
+• Repeated moments are gathered into one line instead of filling the story.
 
 ## What's New in Version 1.1.1 (220/4000)
 Small fixes and a fresh coat of paint.
@@ -88,7 +96,7 @@ Collected, each used for App Functionality, linked to the user, not used for tra
 - Identifiers: User ID
 Tracking: No.
 
-## Review notes (as submitted with 1.1, 2026-11-16)
+## Review notes (updated for 1.2, 2026-12-07)
 **Favorium — notes for review**
 
 Sign-in details are above. Email and password only; no in-app purchases, subscriptions or third-party sign-in.
@@ -99,7 +107,7 @@ The demo account is an ordinary member with no admin rights. It is already paire
 
 1. Collection: tap a gem to see its journey. Press and hold a gem to step inside it.
 2. Favors: answer the favors waiting there (accept, confirm, give a gem), or tap Offer a favor. Connect, also on this tab, shows a one-time pairing code.
-3. Hall (new in 1.1): tap In to step inside, tap "the board" to read this week's quests, and tap an exit to walk to another room.
+3. Hall: tap In to step inside, tap "the board" to read this week's quests, and tap an exit to walk to another room. New in 1.2: each room shows what happened in it over the past week under "What has passed", and a gesture (tap a name under "Also here") confirms right away.
 4. Account deletion: Profile → gear (top right) → Delete Account. To test it, please create a new account from the sign-in screen, so the demo login keeps working for future reviews.
 
 All people, favors and gems in this account are demonstration data.
