@@ -484,8 +484,9 @@ leading "The" lower-cased). Show the latest **4**; older ones fold behind *"Earl
 Each line has a relative time under it ("yesterday", "2 hours ago"). A line whose `user_id` matches
 someone in `present[]` right now gets a small person icon and opens their sheet; every other line is
 plain text. Keep it separate from gestures toward you. It resets when you walk elsewhere and is empty
-outside. The contract doesn't say whether your own arrivals and acts appear; don't filter on the
-client unless that's confirmed.
+outside. **The server leaves your own arrivals out of your memory** (confirmed on device, 2026-12-07),
+so don't filter on the client. Your own comings and goings come from the device's story instead,
+in second person: *"You go through the door to the garden."*, *"You step inside."*
 
 **The story ("What has passed")**: gestures toward you (`hall_received_actions`, server) woven
 with what happened on this device today. Today's local lines are kept on the device per account:
